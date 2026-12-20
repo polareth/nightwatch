@@ -53,7 +53,7 @@ The application indexes tweets and messages from selected accounts/channels, alo
 - [Node.js](https://nodejs.org/) (v20 or higher)
 - [pnpm](https://pnpm.io/) (v8 or higher)
 - A [Neon](https://neon.tech/) PostgreSQL database
-- A [TwitterAPI.io](https://twitterapi.io/) API key
+- For X sync only, an independent search API key (see below)
 - Telegram API Credentials (`TELEGRAM_API_ID`, `TELEGRAM_API_HASH`)
 - A Telegram User Session String (`TELEGRAM_SESSION`) generated with `pnpm telegram-login`
 
@@ -76,7 +76,7 @@ The application indexes tweets and messages from selected accounts/channels, alo
 
    ```
    NEON_DATABASE_URL=your_neon_postgres_connection_string
-   TWITTERAPI_API_KEY=your_twitterapi_io_key
+   NIGHTWATCH_BLIPBIRD_KEY=
    CRON_SECRET=your_secret_for_cron_jobs
    TELEGRAM_API_ID=your_telegram_api_id
    TELEGRAM_API_HASH=your_telegram_api_hash
@@ -118,7 +118,7 @@ Nightwatch is designed to be deployed on [Deno Deploy](https://deno.com/deploy).
 
 ### Data Flow
 
-1.  **Data Collection**: Tweets from specified accounts are fetched from [TwitterAPI.io](https://twitterapi.io/). Messages from specified channels are fetched using [the Telegram API](https://core.telegram.org/api).
+1.  **Data Collection**: Tweets from specified accounts are fetched using advanced search. Messages from specified channels are fetched using [the Telegram API](https://core.telegram.org/api).
 2.  **Data Processing**: Content is parsed and normalized, extracting mentions, URLs, media (Twitter), and reply structures.
 3.  **Data Storage**: Processed content is stored in a [Neon](https://neon.tech/) database.
 4.  **Data Retrieval**: Users query the database through the search interface via the `/api/search` endpoint.
@@ -185,7 +185,7 @@ You can directly use [the reference SQL schema](./resources/init.sql) to create 
 
 ### API Integration
 
-- **Twitter**: Uses [TwitterAPI.io](https://twitterapi.io/) advanced search. Implements batch processing, cursor-based pagination, and differential updates (fetching only new tweets). See [`app/lib/sync.server.ts`](./app/lib/sync.server.ts#L69-L144).
+- **Twitter**: TwitterAPI.io has shut down. Set `NIGHTWATCH_BLIPBIRD_KEY` in the server environment to opt into Blipbird search for both initial and periodic sync. Each account may fetch many pages, especially during backfill. Results are billable with a minimum per page, including empty pages. Pause X jobs and remove this variable to restore the legacy `TWITTERAPI_API_KEY` selection. The old key stays on the old host. See [sync implementation](./app/lib/sync.server.ts).
 - **Telegram**: Uses [`telejs`](https://github.com/gram-js/telejs) to connect directly to the Telegram API as a user. Fetches channel info and messages, performing differential updates based on the last stored message ID. Requires API credentials and a user session string. See [`app/lib/sync.server.ts`](./app/lib/sync.server.ts#L147-L233).
 
 You can manually trigger syncs via the API endpoints:

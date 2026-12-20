@@ -1,6 +1,7 @@
 import { Api, TelegramClient } from "telegram";
 import { StringSession } from "telegram/sessions";
 
+import { createTweetSearch } from "./tweet-search.server.ts";
 import { BATCH_SIZE } from "~/lib/constants.server.ts";
 import { sql } from "~/lib/db.server.ts";
 import { insertBatchTelegramMessagesAndChannel, insertBatchTweetsAndUsers } from "~/lib/sql.server.ts";
@@ -67,9 +68,6 @@ export const sync = async (
 };
 
 /* --------------------------------- TWITTER -------------------------------- */
-const twitterApiKey = Deno.env.get("TWITTERAPI_API_KEY");
-if (!twitterApiKey) throw new Error("TWITTERAPI_API_KEY is not set");
-
 // TwitterAPI allows only fetching latest tweets and going backwards
 // So we either fetch from (sync) or until (initial sync) some tweet
 export const syncTweets = async (usernames: Array<string>, syncType: "periodic-sync" | "initial-sync") => {
@@ -78,6 +76,11 @@ export const syncTweets = async (usernames: Array<string>, syncType: "periodic-s
 };
 
 const _syncTweets = async (username: string, syncType: "periodic-sync" | "initial-sync") => {
+  const search = createTweetSearch({
+    blipbird: Deno.env.get("NIGHTWATCH_BLIPBIRD_KEY"),
+    legacy: Deno.env.get("TWITTERAPI_API_KEY"),
+  });
+
   // 1. Get the oldest (initial sync) or latest (sync) tweet id from the database.
   const rows = await sql`
       SELECT t.id
@@ -105,20 +108,7 @@ const _syncTweets = async (username: string, syncType: "periodic-sync" | "initia
             ? `from:${username} since_id:${limitId}`
             : `from:${username}`;
 
-      const response = await fetch(
-        `https://api.twitterapi.io/twitter/tweet/advanced_search?queryType=Latest&query=${query}&cursor=${nextCursor}`,
-        {
-          method: "GET",
-          headers: {
-            "X-API-Key": twitterApiKey,
-            "Content-Type": "application/json",
-          },
-        },
-      );
-
-      if (!response.ok) throw new Error(`Twitter API error: ${response.statusText}`);
-
-      const data = (await response.json()) as AdvancedSearchResponse;
+      const data: AdvancedSearchResponse = await search(query, nextCursor);
       batchTweets = [...batchTweets, ...data.tweets];
 
       if (data.has_next_page) {
